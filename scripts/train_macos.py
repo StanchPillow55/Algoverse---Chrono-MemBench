@@ -13,7 +13,7 @@ from pathlib import Path
 # Add src directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from chrono.chrono_train import ChronoMemBenchTrainer, ChronoConfig
+from algoverse.chrono.training.orchestrator import ChronoMemBenchTrainer
 
 
 def check_macos_setup():
@@ -78,8 +78,8 @@ def optimize_for_macos(config_path: str):
     # Optimize for macOS/MPS
     config['environment']['pin_memory'] = False
     config['environment']['device'] = 'mps'
-    config['environment']['mixed_precision'] = 'fp16'
-    config['environment']['dataloader_num_workers'] = 2  # Conservative for macOS
+    config['environment']['mixed_precision'] = 'no'  # MPS trains in float32
+    config['environment']['dataloader_num_workers'] = 0
     
     # Ensure training section exists
     if 'training' not in config:
@@ -122,21 +122,7 @@ def main():
     # Optimize configuration for macOS
     macos_config_path = optimize_for_macos(args.config)
     
-    # Create chrono configuration
-    chrono_config = ChronoConfig(
-        temporal_dropout_rate=0.2,
-        sae_enabled=True,
-        feature_alignment_enabled=True,
-        wandb_project="chrono-membench-macos",
-        dashboard_enabled=True
-    )
-    
-    # Initialize trainer
-    trainer = ChronoMemBenchTrainer(
-        config_path=macos_config_path,
-        output_dir=args.output_dir,
-        chrono_config=chrono_config
-    )
+    trainer = ChronoMemBenchTrainer(config_path=macos_config_path, output_dir=args.output_dir)
     
     # Start training
     print("🚀 Starting macOS training...")

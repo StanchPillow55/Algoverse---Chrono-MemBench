@@ -1,16 +1,12 @@
 """
-MemBench-X: Memory benchmarking and evaluation tools.
+MemBench-X: memory benchmarks, evaluators and training metric hooks.
 
-This module provides comprehensive benchmarking tools for evaluating 
-memory-related capabilities in large language models.
+`metrics` is imported on demand because it needs tensorboard.
 """
 
 __version__ = "0.1.0"
 __author__ = "Chrono-MemBench Team"
 
-# Future imports will be added as the module develops
-# from . import benchmarks
-# from . import metrics
-# from . import evaluators
+from . import benchmarks, evaluators
 
-__all__ = []
+__all__ = ["benchmarks", "evaluators", "metrics"]

@@ -35,89 +35,11 @@ from rich.logging import RichHandler
 from rich.table import Table
 
 # Local imports
-sys.path.append(str(Path(__file__).parent.parent))
-from membench_x.metrics import (
-    MemAbsorptionHook, TPGHook, CapGaugeHook,
-    ICLPersistenceHook, WeightDeltaHook, RAGTraceHook
-)
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(PROJECT_ROOT), str(PROJECT_ROOT / "src")]
+from algoverse.chrono.chrono_sae.model import ChronoSAEConfig, create_chrono_sae
+from algoverse.chrono.training.optimizers import Lion
 from training.loop import create_training_loop
-
-# Try to import ChronoSAE - fallback to dummy if not available
-try:
-    from src.algoverse.chrono.chrono_sae.model import ChronoSAE, ChronoSAEConfig, create_chrono_sae
-    CHRONO_SAE_AVAILABLE = True
-except ImportError:
-    CHRONO_SAE_AVAILABLE = False
-    
-    # Create dummy classes for testing
-    class ChronoSAEConfig:
-        def __init__(self, **kwargs):
-            for k, v in kwargs.items():
-                setattr(self, k, v)
-    
-    class ChronoSAE(nn.Module):
-        def __init__(self, config):
-            super().__init__()
-            self.config = config
-            self.encoder = nn.Linear(config.d_model, config.d_sae)
-            self.decoder = nn.Linear(config.d_sae, config.d_model)
-            self.temporal_dropout = nn.Dropout(config.temporal_dropout_p)
-            
-        def forward(self, x, compute_loss=True):
-            # Simple forward pass for testing
-            z = torch.relu(self.encoder(x))
-            z = self.temporal_dropout(z)
-            x_recon = self.decoder(z)
-            
-            if compute_loss:
-                mse_loss = nn.functional.mse_loss(x_recon, x)
-                l1_loss = z.abs().mean()
-                temporal_loss = torch.tensor(0.0, device=x.device)
-                
-                total_loss = mse_loss + self.config.lambda_sparsity * l1_loss + self.config.beta_tpg * temporal_loss
-                
-                return {
-                    'output': x_recon,
-                    'activations': z,
-                    'loss': total_loss,
-                    'loss_components': {
-                        'mse_loss': mse_loss,
-                        'l1_loss': l1_loss,
-                        'temporal_loss': temporal_loss
-                    }
-                }
-            return {'output': x_recon, 'activations': z}
-    
-    def create_chrono_sae(config):
-        return ChronoSAE(config)
-
-
-# Lion optimizer implementation (simplified)
-class Lion(torch.optim.Optimizer):
-    """Simplified Lion optimizer implementation"""
-    
-    def __init__(self, params, lr=1e-4, betas=(0.9, 0.99), weight_decay=0.0):
-        defaults = dict(lr=lr, betas=betas, weight_decay=weight_decay)
-        super().__init__(params, defaults)
-    
-    def step(self, closure=None):
-        loss = None
-        if closure is not None:
-            loss = closure()
-        
-        for group in self.param_groups:
-            for p in group['params']:
-                if p.grad is None:
-                    continue
-                
-                grad = p.grad.data
-                if group['weight_decay'] != 0:
-                    grad = grad.add(p.data, alpha=group['weight_decay'])
-                
-                # Simplified Lion update (not full implementation)
-                p.data.add_(grad, alpha=-group['lr'])
-        
-        return loss
 
 
 app = typer.Typer(
@@ -213,7 +135,7 @@ def setup_optimizer(model: nn.Module, config: Dict[str, Any]) -> torch.optim.Opt
     primary = opt_config['primary']
     
     if primary == 'adamw':
-        optimizer = AdamW(model.parameters(), **opt_config['adamw'])
+        optimizer = AdamW(model.parameters(), **{k: float(v) if isinstance(v, str) else v for k, v in opt_config['adamw'].items()})
         console.log(f"⚡ Using AdamW optimizer")
     elif primary == 'lion':
         optimizer = Lion(model.parameters(), **opt_config['lion'])
@@ -308,13 +230,19 @@ def load_checkpoint(
 
 @app.command()
 def train(
-    config_path: Path = typer.Argument(..., help="Path to YAML configuration file"),
+    config_path: Optional[Path] = typer.Argument(None, help="Path to YAML configuration file"),
+    config_option: Optional[Path] = typer.Option(None, "--config", help="Same as CONFIG_PATH"),
+    output_dir: Path = typer.Option(Path("outputs/chrono"), "--output_dir", help="Output folder (language model configs only; SAE configs set their own)"),
     resume: Optional[Path] = typer.Option(None, "--resume", help="Path to checkpoint to resume from"),
     compile_mode: str = typer.Option("none", "--compile-mode", help="torch.compile mode: none/trace/compile"),
     log_level: str = typer.Option("INFO", "--log-level", help="Logging level"),
 ):
     """
-    Train ChronoSAE model with YAML configuration.
+    Train from a YAML configuration.
+    
+    A config with `optimizers` and `system` sections trains a standalone
+    ChronoSAE on synthetic activations, with the options below. Any other config
+    trains a language model with chrono features on the config's datasets.
     
     Features:
     - YAML configuration loading
@@ -330,7 +258,15 @@ def train(
     logger = setup_logging(log_level)
     
     # Load configuration
+    config_path = config_option or config_path
+    if config_path is None:
+        raise typer.BadParameter("Give a config file, for example configs/chrono_membench.yaml")
     config = load_config(config_path)
+    
+    if not {'optimizers', 'system', 'data', 'metrics'} <= config.keys():
+        from algoverse.chrono.training.orchestrator import ChronoMemBenchTrainer
+        ChronoMemBenchTrainer(str(config_path), str(output_dir)).train()
+        return
     
     # Setup device
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -362,7 +298,7 @@ def train(
     optimizer = setup_optimizer(model, config)
     
     # Setup mixed precision
-    use_amp = (system_config.get('mixed_precision') == "fp16") and torch.cuda.is_available()
+    use_amp = (system_config.get('mixed_precision') in (True, "fp16")) and torch.cuda.is_available()
     scaler = GradScaler() if use_amp else None
     
     # Create dataset and dataloaders
@@ -412,7 +348,9 @@ def train(
     start_epoch = 0
     global_step = 0
     
-    if resume and resume.exists():
+    if resume:
+        if not resume.exists():
+            raise typer.BadParameter(f"Checkpoint not found: {resume}")
         checkpoint = load_checkpoint(resume, model, optimizer, device)
         start_epoch = checkpoint['epoch']
         global_step = checkpoint['step']
@@ -479,10 +417,16 @@ def train(
                     
                     optimizer.zero_grad(set_to_none=True)
                 
+                # Stream the six dials
+                if is_main_process and global_step % metrics_config['metric_interval'] == 0:
+                    training_loop._stream_metrics(
+                        global_step, result['activations'].detach(), result['loss_components']
+                    )
+                
                 # Logging
                 if is_main_process and global_step % log_interval == 0:
                     if writer:
-                        writer.add_scalar('train/loss', loss, global_step)
+                        writer.add_scalar('train/loss', loss.item() * gradient_accumulation_steps, global_step)
                         writer.add_scalar('train/lr', optimizer.param_groups[0]['lr'], global_step)
                 
                 # Validation
@@ -515,7 +459,7 @@ def train(
                 if is_main_process and global_step % save_interval == 0 and global_step > 0:
                     save_checkpoint(
                         model, optimizer, epoch, global_step, config, checkpoint_dir,
-                        {'train_loss': loss, 'epoch': epoch}
+                        {'train_loss': loss.item() * gradient_accumulation_steps, 'epoch': epoch}
                     )
                 
                 global_step += 1

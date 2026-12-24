@@ -154,7 +154,7 @@ class ChronoSAE(nn.Module):
         d_model = x.shape[-1]
         
         # Flatten for processing if needed
-        x_flat = x.view(-1, d_model)
+        x_flat = x.reshape(-1, d_model)
         
         # Apply temporal dropout gate
         x_gated, gate_values = self.temporal_gate(x_flat)
@@ -172,6 +172,9 @@ class ChronoSAE(nn.Module):
             'x_hat': x_hat,
             'z': z,
             'gate_values': gate_values,
+            # Names used by the metric hooks and the training loop
+            'output': x_hat,
+            'activations': z,
         }
         
         if compute_loss:
@@ -212,6 +215,7 @@ class ChronoSAE(nn.Module):
             'mse_loss': mse_loss,
             'l1_loss': l1_loss,
             'tpg_loss': tpg_loss,
+            'temporal_loss': tpg_loss,  # name read by TPGHook
         }
     
     def compute_tpg_loss(self, gate_values: torch.Tensor) -> torch.Tensor:

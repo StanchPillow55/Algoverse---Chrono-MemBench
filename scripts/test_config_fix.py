@@ -11,7 +11,7 @@ from pathlib import Path
 # Add src directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-def test_config_paths():
+def check_config_paths():
     """Test that all configurations have the required paths section."""
     configs_dir = Path("configs")
     test_results = []
@@ -66,13 +66,13 @@ def test_config_paths():
     
     return all(test_results)
 
-def test_model_manager():
+def check_model_manager():
     """Test that ModelManager can load configurations without KeyError."""
     print("\n🔧 Testing ModelManager with Fixed Configurations")
     print("=" * 60)
     
     try:
-        from chrono.train import ModelManager
+        from algoverse.chrono.training.lm import ModelManager
         
         # Test with gemma_2b config
         print("Testing ModelManager with gemma_2b config...")
@@ -92,7 +92,7 @@ def test_model_manager():
         print(f"❌ Other error: {e}")
         return False
 
-def test_config_generation():
+def check_config_generation():
     """Test the config generation functions."""
     print("\n⚙️  Testing Configuration Generation")
     print("=" * 60)
@@ -122,15 +122,27 @@ def test_config_generation():
         print(f"❌ Config generation error: {e}")
         return False
 
+def test_config_paths():
+    assert check_config_paths()
+
+
+def test_model_manager():
+    assert check_model_manager()
+
+
+def test_config_generation():
+    assert check_config_generation()
+
+
 def main():
     """Run all tests."""
     print("🚀 Running Configuration Fix Tests\n")
     
     # Run all tests
     tests = [
-        ("Configuration Files", test_config_paths),
-        ("ModelManager Loading", test_model_manager), 
-        ("Config Generation", test_config_generation)
+        ("Configuration Files", check_config_paths),
+        ("ModelManager Loading", check_model_manager), 
+        ("Config Generation", check_config_generation)
     ]
     
     results = []

@@ -1,9 +1,6 @@
-"""
-Memory feature analysis and interpretation utilities.
-"""
+"""Feature analysis across checkpoints, and feature steering."""
 
-# Future imports will go here as analysis modules are implemented
-# from .memory_features import MemoryFeatureAnalyzer
-# from .steering import FeatureSteering
+from .steering import steer_features
+from .temporal import alive_features, feature_births, temporal_purity
 
-__all__ = []
+__all__ = ["alive_features", "feature_births", "steer_features", "temporal_purity"]
