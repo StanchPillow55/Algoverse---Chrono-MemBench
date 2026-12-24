@@ -10,17 +10,12 @@
 # The conda environments provide better dependency resolution and 
 # platform-specific optimizations.
 
-# Conda channel constraints (for conda-lock compatibility)
--c conda-forge
--c pytorch
--c nvidia
-
 # Fallback pip requirements (minimal set for basic functionality)
 # Note: These may not work optimally without proper conda setup
 
 # Core dependencies (versions will be resolved by conda)
 torch>=2.5.0
-transformers>=4.40.0
+transformers>=4.46.0
 datasets>=2.15.0
 tokenizers>=0.21.0
 accelerate>=0.25.0
@@ -33,9 +28,8 @@ pyyaml>=6.0
 rich>=13.0.0
 typer>=0.9.0
 tqdm>=4.65.0
+tensorboard>=2.15.0
 pytest>=7.0.0
 
-# Platform-specific packages (conda handles these better)
-bitsandbytes>=0.42.0; platform_system != "Darwin"
-flash-attn>=2.0.0; platform_system != "Darwin"
-triton>=2.0.0; platform_system != "Darwin"
+# Optional CUDA extras are not installed here, because flash-attn compiles from
+# source and needs a CUDA toolchain: pip install -e ".[gpu]"

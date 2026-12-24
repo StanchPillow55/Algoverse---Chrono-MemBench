@@ -169,3 +169,16 @@ configs/linux_*.yaml
 # Environment files
 .env.local
 .env.*.local
+
+# Secrets
+.env*
+!.env.template
+!.env.example
+*.pem
+*.key
+private_keys.json
+credentials.json
+service-account.json
+
+# Written by the quickstart notebook
+notebooks/chrono_sae_dashboard.png
