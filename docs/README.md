@@ -5,11 +5,12 @@ This directory contains all documentation for the chrono-membench framework.
 ## 📚 Documentation Index
 
 ### 🚀 **Getting Started**
+- **[Architecture](ARCHITECTURE.md)** - How the code is organised
 - **[Setup Guide](TRAINING_README.md)** - Complete setup instructions for training
 - **[Chrono Training Guide](CHRONO_TRAINING_README.md)** - Advanced chrono-membench training
 
 ### 💾 **Resources & Analysis**
-- **[Dataset & WandB Analysis](DATASET_WANDB_ANALYSIS.md)** - Dataset sizes and WandB requirements
+- **[Dataset & WandB Analysis](DATASET_WANDB_ANALYSIS.md)** - Dataset sizes and what gets logged
 - **[Colab Setup](COLAB_LINKS.md)** - Google Colab notebook links
 
 ### 🛠️ **Troubleshooting**
@@ -33,7 +34,7 @@ chrono-membench/
 ├── 📓 notebooks/               # Jupyter notebooks for training
 ├── ⚙️  configs/                # Training configurations
 ├── 🧠 src/                     # Source code
-├── 📊 data/                    # Datasets and models (DVC managed)
+├── 📊 data/                    # Datasets (downloaded, not in git)
 └── 🔧 scripts/                # Utility scripts
 ```
 
