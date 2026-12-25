@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
-Download relevant dataset subsets for training Gemma-2B, Llama-3-8B, and LLaVA-1.6
+Download the dataset subsets used to train Gemma-2B and Llama-3-8B.
+
+Datasets that cannot be fetched are skipped; training uses whichever files exist.
 """
 
-import os
+import argparse
+import sys
 from datasets import load_dataset
 import json
 from pathlib import Path
@@ -50,10 +53,6 @@ def download_dataset_subset(dataset_name, config_name, split, output_dir, max_sa
         
         print(f"✅ Saved {count} samples to {output_file}")
         
-        # Create DVC file
-        dvc_file = output_file.with_suffix('.jsonl.dvc')
-        os.system(f"cd {output_dir} && dvc add {filename}")
-        
         return output_file
         
     except Exception as e:
@@ -63,8 +62,11 @@ def download_dataset_subset(dataset_name, config_name, split, output_dir, max_sa
 def main():
     """Main download function"""
     
-    # Configuration
-    base_output_dir = "data/raw"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output_dir", default="data/raw", help="Where to write the JSONL files")
+    parser.add_argument("--max_samples", type=int, help="Upper limit per dataset, for a quick trial")
+    args = parser.parse_args()
+    base_output_dir = args.output_dir
     
     # Datasets to download
     datasets_config = [
@@ -116,12 +118,15 @@ def main():
             config_name=config['config'],
             split=config['split'],
             output_dir=base_output_dir,
-            max_samples=config['max_samples'],
+            max_samples=min(config['max_samples'], args.max_samples or config['max_samples']),
             subset_name=config['subset_name']
         )
         
         if result:
             downloaded_files.append(result)
+    
+    if not downloaded_files:
+        sys.exit("❌ No dataset could be downloaded.")
     
     print(f"\n🎉 Download complete! Downloaded {len(downloaded_files)} datasets:")
     for file in downloaded_files:

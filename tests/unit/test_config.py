@@ -59,7 +59,8 @@ class TestConfigurationFiles:
             
             # Check for paths section in model
             if 'paths' not in config['model']:
-                pytest.skip(f"{config_path.name}: Missing 'paths' in model section - may be legacy format")
+                # SAE-only configs describe dimensions, not a language model
+                assert 'd_sae' in config['model'], f"{config_path.name}: needs 'paths' or 'd_sae' in 'model'"
     
     def test_model_paths_validity(self, configs_dir):
         """Test that model paths are valid for their respective model types."""
@@ -99,12 +100,20 @@ class TestModelManager:
     """Test ModelManager functionality."""
     
     def test_model_manager_import(self):
-        """Test that legacy ModelManager can be imported (from legacy code)."""
-        pytest.skip("Legacy ModelManager moved to legacy directory - no longer in main codebase")
+        """Test that ModelManager can be imported."""
+        from algoverse.chrono.training.lm import ModelManager
+        assert callable(ModelManager)
     
     def test_model_manager_with_config(self):
-        """Test legacy ModelManager with a valid configuration."""
-        pytest.skip("Legacy ModelManager moved to legacy directory - no longer in main codebase")
+        """Test that ModelManager resolves the path a configuration selects."""
+        from algoverse.chrono.training.lm import ModelManager, load_config
+        configs = Path(__file__).parent.parent.parent / "configs"
+        config = load_config(str(configs / "llama_3_8b.yaml"))
+        model = config["model"]
+        assert ModelManager(config).get_model_path() == model["paths"]["llama-3-8b"][model["source"]]
+        model["type"] = "missing"
+        with pytest.raises(ValueError):
+            ModelManager(config).get_model_path()
 
 
 class TestConfigGeneration:

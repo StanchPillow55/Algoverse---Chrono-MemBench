@@ -55,7 +55,12 @@ class MultiDatasetLoader:
                 logger.info(f"Loaded {len(data)} samples from {dataset_name}")
             except Exception as e:
                 logger.error(f"Failed to load {dataset_name}: {e}")
-                
+        
+        if not any(self.datasets.values()):
+            raise FileNotFoundError(
+                "No training data found. Run `python scripts/download_datasets.py`, "
+                f"or point dataset.sources at your own JSONL files (looked for: {self.config.sources})"
+            )
         return self.datasets
     
     def _extract_dataset_name(self, source_path: str) -> str:
@@ -97,12 +102,12 @@ class MultiDatasetLoader:
         
         # Determine total samples
         if total_samples is None:
-            total_samples = min(self.dataset_sizes.values())
+            total_samples = min(size for size in self.dataset_sizes.values() if size)
         
         # Calculate samples per dataset
         samples_per_dataset = {}
         for name, ratio in normalized_ratios.items():
-            if name in self.datasets:
+            if self.datasets.get(name):
                 samples_per_dataset[name] = int(total_samples * ratio)
         
         # Create mixed dataset
@@ -195,10 +200,12 @@ class TextDataset(Dataset):
             return_tensors="pt"
         )
         
+        input_ids = encoding["input_ids"].squeeze(0)
+        attention_mask = encoding["attention_mask"].squeeze(0)
         return {
-            "input_ids": encoding["input_ids"].squeeze(),
-            "attention_mask": encoding["attention_mask"].squeeze(),
-            "labels": encoding["input_ids"].squeeze()  # For language modeling
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+            "labels": input_ids.masked_fill(attention_mask == 0, -100),  # ignore padding
         }
 
 
@@ -249,22 +256,3 @@ def create_data_loaders(
     
     return train_loader, val_loader
 
-
-# Example usage
-if __name__ == "__main__":
-    # Test the data loader
-    config = DatasetConfig(
-        sources=[
-            "data/raw/HuggingFaceFW_fineweb_edu_edu_web_train.jsonl",
-            "data/raw/wikitext_wiki103_train.jsonl"
-        ],
-        mixing_ratios={"fineweb_edu": 0.7, "wikitext": 0.3},
-        max_length=512
-    )
-    
-    loader = MultiDatasetLoader(config)
-    datasets = loader.load_datasets()
-    mixed_data = loader.create_mixed_dataset(1000)
-    
-    print(f"Loaded {len(mixed_data)} mixed samples")
-    print(f"Sample: {mixed_data[0]}")

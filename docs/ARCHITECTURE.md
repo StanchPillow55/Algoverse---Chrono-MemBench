@@ -38,21 +38,20 @@ graph TB
     subgraph "Chrono-SAE Components"
         SAE --> Models[models/]
         SAE --> Analysis[analysis/]
-        SAE --> Utils[utils/]
-        SAE --> Config[config/]
-        SAE --> Training[training/]
     end
     
     subgraph "MemBench-X Components"
-        MBX --> Benchmarks[benchmarks/]
-        MBX --> Metrics[metrics/]
-        MBX --> Evaluators[evaluators/]
+        MBX --> Benchmarks[benchmarks.py]
+        MBX --> Metrics[metrics.py]
+        MBX --> Evaluators[evaluators.py]
     end
     
     subgraph "Training Orchestration"
-        TRN --> Orchestrator[orchestrator/]
-        TRN --> Schedulers[schedulers/]
-        TRN --> Optimizers[optimizers/]
+        TRN --> Orchestrator[orchestrator.py]
+        TRN --> LM[lm.py]
+        TRN --> Data[data_loader.py]
+        TRN --> Schedulers[schedulers.py]
+        TRN --> Optimizers[optimizers.py]
     end
     
     subgraph "External Interfaces"
@@ -78,65 +77,36 @@ graph TB
 
 ### 1. `algoverse.chrono.chrono_sae`
 
-The Sparse Autoencoder (SAE) component for memory feature extraction and steering.
+Sparse autoencoders (SAEs) and tools to study their features.
 
-**Submodules:**
-- `models/`: SAE architectures and model definitions
-- `training/`: SAE-specific training loops and optimization
-- `analysis/`: Memory feature analysis and interpretation
-- `utils/`: Utility functions for SAE operations
-- `config/`: Configuration management for SAE
-
-**Key Features:**
-- Temporal dropout mechanisms
-- Route-SAE integration
-- Memory feature steering
-- Activation pattern analysis
+- `model.py`: `ChronoSAE`, with a learned temporal gate and a loss on how much the gate changes over time
+- `models/`: `RouteSAE`, the SAE trained next to a language model, and re-exports of `ChronoSAE`
+- `analysis/`: temporal purity, feature births and feature steering
+- `training/`, `utils/`, `config/`: empty, reserved
 
 ### 2. `algoverse.chrono.membench_x`
 
-Comprehensive memory benchmarking and evaluation framework.
-
-**Submodules:**
-- `benchmarks/`: Memory-related benchmark tasks
-- `metrics/`: Evaluation metrics for memory capabilities
-- `evaluators/`: Automated evaluation pipelines
-
-**Key Features:**
-- Memory recall benchmarks
-- Temporal reasoning tasks
-- Context length evaluation
-- Memory interference analysis
+- `benchmarks.py`: synthetic multiple-choice items for recall, temporal order, long context and interference
+- `evaluators.py`: `MemoryEvaluator`, which scores a causal language model by answer likelihood
+- `metrics.py`: the six dials streamed during ChronoSAE training
 
 ### 3. `algoverse.chrono.training`
 
-High-level training orchestration for coordinated SAE and benchmark training.
+- `orchestrator.py`: a whole chrono experiment from one config
+- `lm.py`: model loading, LoRA, config merging and standard fine-tuning
+- `data_loader.py`: mixes JSONL datasets by ratio
+- `schedulers.py`: temporal dropout schedule
+- `optimizers.py`: Lion
 
-**Submodules:**
-- `orchestrator/`: Multi-component training coordination
-- `schedulers/`: Learning rate and training schedulers
-- `optimizers/`: Custom optimization strategies
+### Entry points
 
-**Key Features:**
-- Multi-stage training pipelines
-- Resource management across components
-- Experiment tracking and logging
-- Platform-specific optimizations
+- `chrono-cli` (`algoverse/chrono/cli.py`) and `chrono-train`
+- `training/train.py`: trains a standalone ChronoSAE on synthetic activations if the config has `optimizers` and `system` sections, and a language model otherwise
+- `scripts/train_macos.py`: the same language model training with settings for Apple Silicon
 
-## Configuration Management
+## Configuration
 
-The project uses a hierarchical configuration system:
-
-```mermaid
-graph TD
-    Base[configs/base.yaml] --> Platform[configs/platform_config.yaml]
-    Platform --> Model[configs/model_configs/]
-    Model --> Training[configs/training_configs/]
-    Training --> Experiment[configs/experiments/]
-    
-    Env[.env] --> Runtime[Runtime Config]
-    Runtime --> Components[Component Configs]
-```
+Language model configs are merged over `configs/training_base.yaml`. Command-line options win over the config file. `configs/platform_config.yaml` and the short `gtx1070-8g`, `colab-t4-16g`, `rtx6000-48g` and `common` files are not read by the trainers.
 
 ## Testing Strategy
 
@@ -152,7 +122,6 @@ The testing framework is organized into three tiers:
 graph LR
     Dev[Development] --> Test[Testing]
     Test --> CI[CI/CD]
-    CI --> Deploy[Deployment]
     
     subgraph "Local Development"
         Code[Code Changes]
@@ -161,27 +130,25 @@ graph LR
     end
     
     subgraph "CI Pipeline"
-        Build[Build Env]
+        Build[Install on Linux CPU]
         TestAll[Full Test Suite]
-        Lint[Code Quality]
     end
     
     Code --> Unit
     Unit --> Smoke
     Smoke --> Build
     Build --> TestAll
-    TestAll --> Lint
 ```
 
 ## Environment Management
 
 The project supports multiple deployment environments:
 
-- **Development**: macOS with MPS acceleration
-- **Training**: Windows/Linux with CUDA GPU support
-- **CI/CD**: Linux CPU for automated testing
+- **Development**: macOS with MPS
+- **Training**: Linux with a CUDA GPU
+- **CI**: Linux CPU, installed with pip
 
-Each environment is managed through conda with automatic detection and setup via `scripts/bootstrap_env.py`.
+`scripts/bootstrap_env.py` detects the platform and creates a matching conda environment.
 
 ## Future Extensions
 
@@ -210,17 +177,17 @@ The namespace architecture supports future extensions:
 
 3. **Import Components**:
    ```python
-   from algoverse.chrono.chrono_sae import models
+   from algoverse.chrono.chrono_sae import models, analysis
    from algoverse.chrono.membench_x import benchmarks
    from algoverse.chrono.training import orchestrator
    ```
 
 ## Dependencies
 
-- **Core**: PyTorch 2.5+, Transformers 4.40+, Datasets 2.15+
+- **Core**: PyTorch 2.5+, Transformers 4.46+, Datasets 2.15+
 - **Development**: pytest, black, isort, pre-commit
 - **Platform**: CUDA 12.1+ (GPU), MPS (macOS), CPU fallback
-- **Optional**: flash-attention, triton (GPU only)
+- **Optional**: wandb
 
 ---
 
